@@ -279,9 +279,16 @@ SystemInterface::initHardware() {
                 "Successfully connected. Firmware: v%d.%d, Motor direction revised: %s",
                 firmware_version_[0], firmware_version_[1],
                 firmware_dir_revised_ ? "yes" : "no");
+  } catch (const std::exception& e) {
+    RCLCPP_ERROR(rclcpp::get_logger("SystemInterface"),
+                 "Connect failed to %s:%d: %s",
+                 delto_ip_.c_str(), delto_port_, e.what());
+    is_connected_.store(false);
+    connection_status_ = 0.0;
+    return CallbackReturn::FAILURE;
   } catch (...) {
     RCLCPP_ERROR(rclcpp::get_logger("SystemInterface"),
-                 "Connect Failed to %s:%d. Check that the gripper is powered on and the IP is reachable.",
+                 "Connect failed to %s:%d: unknown exception",
                  delto_ip_.c_str(), delto_port_);
     is_connected_.store(false);
     connection_status_ = 0.0;
