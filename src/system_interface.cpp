@@ -1006,6 +1006,16 @@ SystemInterface::return_type SystemInterface::write(
         effort_commands_.size(), filter_effort_commands_);
 
     for (size_t i = 0; i < effort_commands_.size(); ++i) {
+      if (!std::isfinite(effort_commands_[i])) {
+        // Both would end as full duty: infinity saturates, and on x86 the cast
+        // below turns NaN into -1000.
+        int_duty_[i] = 0;
+        static rclcpp::Clock steady_clock(RCL_STEADY_TIME);
+        RCLCPP_WARN_THROTTLE(rclcpp::get_logger("SystemInterface"), steady_clock, 1000,
+                             "Effort command of %s is not a finite number, sending zero duty.",
+                             info_.joints[i].name.c_str());
+        continue;
+      }
       int_duty_[i] = static_cast<int>(duty_[i] * 10);
       int_duty_[i] = std::clamp(int_duty_[i], -1000, 1000);
 
