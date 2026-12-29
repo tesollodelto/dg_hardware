@@ -29,7 +29,7 @@ The `delto_hardware` package provides a **unified ROS2 Hardware Interface** for 
 - **Effort Control**: Supports effort command interface
 - **Force/Torque Sensors**: Broadcasts fingertip F/T sensor data (DG3F-M, DG4F, DG5F, DG5F-S models)
 - **GPIO Support**: Motor on/off and grasp/release commands
-- **Firmware Compatibility**: Handles motor direction based on firmware version
+- **Firmware Compatibility**: Handles motor direction, position resolution and fingertip data layout based on firmware version
 
 ## 🔧 Hardware Interface
 
@@ -45,6 +45,17 @@ The `delto_hardware/SystemInterface` plugin provides:
 
 ### Sensors
 - Force/Torque sensors for each fingertip (DG3F-M, DG4F, DG5F models)
+- Tactile sensors as `sensor_msgs/Image` on `tactile/finger_N` (with `fingertip_sensor:=true`):
+
+  | Sensor | Height x width | Encoding |
+  |---|---|---|
+  | Tactile M | 5 x 3 | `mono8` |
+  | Tactile S | 6 x 3 | `mono16` |
+  | Tactile M High | 12 x 8 | `mono16` |
+  | Tactile M 3D | 53 x 1 | `32FC3`: force x, y, z in N; row 0 is the total, rows 1-52 the cells |
+  | Tactile M Type 2 | 1 x 19 | `16SC1` |
+
+  The sensor type comes from the gripper. All fingers must carry the same type.
 
 ### GPIO
 - Output: 3 channels

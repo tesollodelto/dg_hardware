@@ -113,6 +113,15 @@ inline bool isFTSensor(DeltoTCP::SensorType type) {
          type == DeltoTCP::SensorType::FT_4AXIS;
 }
 
+// Check if sensor type is any tactile variant
+inline bool isTactileSensor(DeltoTCP::SensorType type) {
+  return type == DeltoTCP::SensorType::TACTILE_M ||
+         type == DeltoTCP::SensorType::TACTILE_S ||
+         type == DeltoTCP::SensorType::TACTILE_M_HIGH ||
+         type == DeltoTCP::SensorType::TACTILE_M_3D ||
+         type == DeltoTCP::SensorType::TACTILE_M_TYPE2;
+}
+
 class SystemInterface : public hardware_interface::SystemInterface {
  public:
   using return_type = hardware_interface::return_type;
@@ -153,6 +162,8 @@ class SystemInterface : public hardware_interface::SystemInterface {
   // Caller must hold comm_mutex_.
   bool sendZeroDutyLocked();
   void resetCurrentControlState();
+  void publishTactile(const rclcpp::Time& stamp,
+                      const DeltoTCP::DeltoReceivedData& data);
 
   // Service callbacks
   void ftOffsetCallback(

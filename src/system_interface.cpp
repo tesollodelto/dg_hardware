@@ -311,10 +311,16 @@ SystemInterface::initHardware() {
                 "F/T sensor offset service created: ~/set_ft_sensor_offset");
   }
 
+  if (fingertip_sensor_enabled_ && supports_ft_sensor_ &&
+      !isFTSensor(device_sensor_type_) && !isTactileSensor(device_sensor_type_)) {
+    RCLCPP_WARN(rclcpp::get_logger("SystemInterface"),
+                "fingertip_sensor:=true requested but the gripper reports "
+                "sensor type 0x%02X; there will be no fingertip data.",
+                static_cast<unsigned>(device_sensor_type_));
+  }
+
   // Create tactile image publishers if tactile sensor
-  if ((device_sensor_type_ == DeltoTCP::SensorType::TACTILE_M ||
-       device_sensor_type_ == DeltoTCP::SensorType::TACTILE_S) &&
-      fingertip_sensor_enabled_) {
+  if (isTactileSensor(device_sensor_type_) && fingertip_sensor_enabled_) {
     for (size_t i = 0; i < num_fingers_; i++) {
       std::string topic = "tactile/finger_" + std::to_string(i + 1);
       auto pub = node_->create_publisher<sensor_msgs::msg::Image>(topic, 10);
@@ -897,45 +903,7 @@ SystemInterface::return_type SystemInterface::read(
       }
     }
 
-    // Publish tactile image data
-    if (device_sensor_type_ == DeltoTCP::SensorType::TACTILE_M &&
-        fingertip_sensor_enabled_ &&
-        received_data.tactile_m.size() == tactile_publishers_.size()) {
-      for (size_t i = 0; i < tactile_publishers_.size(); i++) {
-        sensor_msgs::msg::Image img;
-        img.header.stamp = time;
-        img.header.frame_id = hand_type_ + "_fingertip_" + std::to_string(i + 1);
-        img.height = 5;
-        img.width = 3;
-        img.encoding = "mono8";
-        img.is_bigendian = false;
-        img.step = 3;
-        img.data = received_data.tactile_m[i];  // 15 bytes
-        tactile_publishers_[i]->publish(img);
-      }
-    }
-
-    if (device_sensor_type_ == DeltoTCP::SensorType::TACTILE_S &&
-        fingertip_sensor_enabled_ &&
-        received_data.tactile_s.size() == tactile_publishers_.size()) {
-      for (size_t i = 0; i < tactile_publishers_.size(); i++) {
-        sensor_msgs::msg::Image img;
-        img.header.stamp = time;
-        img.header.frame_id = hand_type_ + "_fingertip_" + std::to_string(i + 1);
-        img.height = 6;
-        img.width = 3;
-        img.encoding = "mono16";
-        img.is_bigendian = false;
-        img.step = 6;  // 3 pixels * 2 bytes
-        img.data.resize(36);
-        for (size_t j = 0; j < 18; j++) {
-          // Little-endian for mono16
-          img.data[j * 2]     = received_data.tactile_s[i][j] & 0xFF;
-          img.data[j * 2 + 1] = (received_data.tactile_s[i][j] >> 8) & 0xFF;
-        }
-        tactile_publishers_[i]->publish(img);
-      }
-    }
+    publishTactile(time, received_data);
 
     // Parse GPIO data
     if (supports_gpio_ && io_enabled_ && received_data.gpio.size() >= 4) {
@@ -956,6 +924,38 @@ SystemInterface::return_type SystemInterface::read(
     connection_status_ = 0.0;
     return return_type::OK;  // Don't deactivate, let reconnection handle it
   }
+}
+
+void SystemInterface::publishTactile(const rclcpp::Time& stamp,
+                                     const DeltoTCP::DeltoReceivedData& data) {
+  // One image per finger, cells in row-major order. A vector that does not
+  // belong to the attached sensor is empty and publishes nothing.
+  const auto publish = [&](const auto& fingers, uint32_t height, uint32_t width,
+                           const char* encoding) {
+    if (fingers.size() != tactile_publishers_.size()) {
+      return;
+    }
+    for (size_t i = 0; i < fingers.size(); i++) {
+      // Every supported host is little-endian, like the message.
+      const auto* bytes = reinterpret_cast<const uint8_t*>(fingers[i].data());
+      const size_t size = fingers[i].size() * sizeof(fingers[i][0]);
+      sensor_msgs::msg::Image img;
+      img.header.stamp = stamp;
+      img.header.frame_id = hand_type_ + "_fingertip_" + std::to_string(i + 1);
+      img.height = height;
+      img.width = width;
+      img.encoding = encoding;
+      img.is_bigendian = false;
+      img.step = static_cast<uint32_t>(size / height);
+      img.data.assign(bytes, bytes + size);
+      tactile_publishers_[i]->publish(img);
+    }
+  };
+  publish(data.tactile_m, 5, 3, "mono8");
+  publish(data.tactile_s, 6, 3, "mono16");
+  publish(data.tactile_m_high, 12, 8, "mono16");
+  publish(data.tactile_m_3d, 53, 1, "32FC3");  // [N], row 0 = total force
+  publish(data.tactile_m_type2, 1, 19, "16SC1");
 }
 
 SystemInterface::return_type SystemInterface::write(
