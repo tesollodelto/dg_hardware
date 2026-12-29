@@ -29,7 +29,7 @@ The `delto_hardware` package provides a **unified ROS2 Hardware Interface** for 
 - **Effort Control**: Supports effort command interface
 - **Force/Torque Sensors**: Broadcasts fingertip F/T sensor data (DG3F-M, DG4F, DG5F, DG5F-S models)
 - **GPIO Support**: Motor on/off and grasp/release commands
-- **Firmware Compatibility**: Handles motor direction, position resolution and fingertip data layout based on firmware version
+- **Firmware Compatibility**: Handles motor direction based on firmware version
 
 ## 🔧 Hardware Interface
 
