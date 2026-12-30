@@ -925,9 +925,14 @@ SystemInterface::return_type SystemInterface::read(
     }
 
     // Parse F/T sensor data (only when device has F/T sensor)
-    if (isFTSensor(device_sensor_type_) &&
-        fingertip_sensor_enabled_ &&
-        received_data.fingertip_sensor.size() >= num_fingers_ * 6) {
+    if (supports_ft_sensor_ && fingertip_sensor_enabled_ &&
+        isFTSensor(device_sensor_type_)) {
+      // The client skips a section it cannot read. Say so, because a force that
+      // stays at its old value looks like a measurement.
+      if (received_data.fingertip_sensor.size() < num_fingers_ * 6) {
+        received_data.fingertip_sensor.assign(
+            num_fingers_ * 6, std::numeric_limits<double>::quiet_NaN());
+      }
       for (size_t finger = 0; finger < num_fingers_; finger++) {
         size_t base = finger * 6;
         fingertip_force_x_[finger] = received_data.fingertip_sensor[base + 0];
