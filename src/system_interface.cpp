@@ -826,6 +826,9 @@ SystemInterface::return_type SystemInterface::read(
               std::lock_guard<std::mutex> lock(comm_mutex_);
               delto_client_->Disconnect();
               delto_client_->Connect();
+              // The hand may have been updated or replaced in the meantime.
+              firmware_version_ = delto_client_->GetFirmwareVersion();
+              checkFirmwareCompatibility();
 
               // De-energize first: the firmware still holds the pre-drop duty,
               // so resuming write() directly would jump from that to the new
