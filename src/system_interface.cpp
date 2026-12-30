@@ -801,10 +801,18 @@ SystemInterface::return_type SystemInterface::read(
         reconnecting_.store(true);
         reconnect_running_.store(true);
         reconnect_thread_ = std::thread([this]() {
+          constexpr int FIRST_DELAY_MS = 100;
           constexpr int RETRY_DELAY_MS = 1000;
           constexpr int MAX_RETRY_DELAY_MS = 8000;
-          int delay_ms = RETRY_DELAY_MS;
+          int delay_ms = FIRST_DELAY_MS;
           int attempt = 0;
+
+          // Close the old connection now, not right before the next one: the
+          // gripper refuses a client until about 20 ms after the last is gone.
+          {
+            std::lock_guard<std::mutex> lock(comm_mutex_);
+            delto_client_->Disconnect();
+          }
 
           // Retry until told to stop: giving up leaves the node alive but
           // permanently blind, with the motors still energized.
@@ -824,7 +832,6 @@ SystemInterface::return_type SystemInterface::read(
               RCLCPP_INFO(rclcpp::get_logger("SystemInterface"),
                           "Reconnection attempt %d...", attempt);
               std::lock_guard<std::mutex> lock(comm_mutex_);
-              delto_client_->Disconnect();
               delto_client_->Connect();
               // The hand may have been updated or replaced in the meantime.
               firmware_version_ = delto_client_->GetFirmwareVersion();
@@ -849,7 +856,7 @@ SystemInterface::return_type SystemInterface::read(
                           "Reconnection attempt %d failed: %s", attempt,
                           e.what());
             }
-            delay_ms = std::min(delay_ms * 2, MAX_RETRY_DELAY_MS);
+            delay_ms = std::clamp(delay_ms * 2, RETRY_DELAY_MS, MAX_RETRY_DELAY_MS);
           }
           reconnecting_.store(false);
         });
