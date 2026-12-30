@@ -159,8 +159,10 @@ class SystemInterface : public hardware_interface::SystemInterface {
   std::string getFingerName(size_t finger_index) const;
   // Must be called before the client or `this` is destroyed.
   void stopReconnectThread();
-  // Caller must hold comm_mutex_.
+  // Callers must hold comm_mutex_.
   bool sendZeroDutyLocked();
+  // Zero duty before the driver goes, also if the link is down at the moment.
+  void releaseMotorsLocked();
   void resetCurrentControlState();
   void publishTactile(const rclcpp::Time& stamp,
                       const DeltoTCP::DeltoReceivedData& data);

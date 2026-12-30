@@ -74,6 +74,31 @@ bool SystemInterface::sendZeroDutyLocked() {
   }
 }
 
+void SystemInterface::releaseMotorsLocked() {
+  if (is_connected_.load() && sendZeroDutyLocked()) {
+    return;
+  }
+  // The link is down, but the gripper may be within reach again and still apply
+  // the last duty. Right after losing a client it refuses the next one, so try
+  // for a second.
+  std::string reason = "zero duty could not be sent";
+  const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+  do {
+    try {
+      delto_client_->Connect();
+      if (sendZeroDutyLocked()) {
+        return;
+      }
+    } catch (const std::exception& e) {
+      reason = e.what();
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  } while (std::chrono::steady_clock::now() < give_up);
+  RCLCPP_ERROR(rclcpp::get_logger("SystemInterface"),
+               "Motors not released, the gripper may still apply the last duty: %s",
+               reason.c_str());
+}
+
 void SystemInterface::resetCurrentControlState() {
   std::fill(current_integral_.begin(), current_integral_.end(), 0.0);
   std::fill(current_limit_flag_.begin(), current_limit_flag_.end(), 0);
@@ -614,7 +639,7 @@ SystemInterface::on_deactivate(
     // the last PWM duty it received, so the fingers would stay curled.
     {
       std::lock_guard<std::mutex> lock(comm_mutex_);
-      sendZeroDutyLocked();
+      releaseMotorsLocked();
       delto_client_->Disconnect();
     }
   }
@@ -747,7 +772,7 @@ SystemInterface::on_shutdown(
     [[maybe_unused]] const rclcpp_lifecycle::State& previous_state) {
   RCLCPP_INFO(rclcpp::get_logger("SystemInterface"), "Shutting down driver...");
 
-  torque_released_.store(true);
+  const bool already_released = torque_released_.exchange(true);
   stopReconnectThread();
 
   executor_running_.store(false);
@@ -759,10 +784,11 @@ SystemInterface::on_shutdown(
   }
 
   if (delto_client_) {
-    // See on_deactivate. Already-disconnected is a no-op in
-    // sendZeroDutyLocked.
+    // See on_deactivate
     std::lock_guard<std::mutex> lock(comm_mutex_);
-    sendZeroDutyLocked();
+    if (!already_released) {
+      releaseMotorsLocked();
+    }
     delto_client_->Disconnect();
   }
   is_connected_.store(false);
